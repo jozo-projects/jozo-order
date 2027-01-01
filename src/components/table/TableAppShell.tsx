@@ -85,6 +85,7 @@ interface TableAppShellProps {
   items: MenuItem[];
   boardGames: BoardGameGuideItem[];
   tableCode: string;
+  board?: { scope: string; orders: React.ReactNode; pending: number };
   coffeeMe: unknown | null;
 }
 
@@ -196,6 +197,7 @@ export function TableAppShell({
   items,
   boardGames,
   tableCode,
+  board,
   coffeeMe,
 }: TableAppShellProps) {
   const searchParams = useSearchParams();
@@ -207,11 +209,11 @@ export function TableAppShell({
     return "menu";
   });
   const checkoutIntent = searchParams.get("checkout") === "1";
-  const ordersBadge = coffeeMe != null ? getCoffeeMeTabBadgeCount(coffeeMe) : 0;
+  const ordersBadge = board ? board.pending : coffeeMe != null ? getCoffeeMeTabBadgeCount(coffeeMe) : 0;
   const showOrdersDot = ordersBadge > 0;
   const peopleCount = extractPeopleCount(coffeeMe);
   const orderedDrinkQty = extractOrderedDrinkQty(coffeeMe);
-  const freeDrinkQuota = Math.max(0, peopleCount - orderedDrinkQty);
+  const freeDrinkQuota = board ? 0 : Math.max(0, peopleCount - orderedDrinkQty);
 
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", TAB_BAR_VAR)}>
@@ -225,6 +227,7 @@ export function TableAppShell({
       >
         {tab === "menu" && (
           <MenuView
+            boardScope={board?.scope}
             categories={categories}
             items={items}
             tableCode={tableCode}
@@ -233,7 +236,7 @@ export function TableAppShell({
             freeDrinkQuota={freeDrinkQuota}
           />
         )}
-        {tab === "orders" && (
+        {tab === "orders" && (board ? board.orders :
           <CoffeeSessionMePanel
             data={coffeeMe ?? {}}
             menuItems={items}
@@ -243,7 +246,7 @@ export function TableAppShell({
           />
         )}
         {tab === "guide" && (
-          <BoardGameGuideTab games={boardGames} tableCode={tableCode} />
+          <BoardGameGuideTab games={boardGames} tableCode={board ? (tableCode === "area" ? "board-game" : "board-game/" + tableCode) : tableCode} />
         )}
       </div>
 
@@ -296,7 +299,7 @@ export function TableAppShell({
                 tab === "orders" ? "text-primary" : "text-muted-foreground",
               )}
             >
-              Đơn của tôi
+              {board ? "Đơn của bàn" : "Đơn của tôi"}
             </span>
           </button>
           <button
