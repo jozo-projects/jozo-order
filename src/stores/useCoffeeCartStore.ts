@@ -60,7 +60,7 @@ function normalizeQty(q: number): number {
   return n >= 1 ? n : 1;
 }
 
-export const useCoffeeCartStore = create<CoffeeCartState>((set) => ({
+export const createMenuCart = () => create<CoffeeCartState>((set) => ({
   lines: [],
   addFromMenu: (item, extra) => {
     if (!item.isAvailable) return;
@@ -117,6 +117,8 @@ export const useCoffeeCartStore = create<CoffeeCartState>((set) => ({
     })),
   clear: () => set({ lines: [] }),
 }));
+
+export const useCoffeeCartStore = createMenuCart();
 
 export function selectCartTotalCount(state: CoffeeCartState): number {
   return state.lines.reduce((a, l) => a + l.quantity, 0);

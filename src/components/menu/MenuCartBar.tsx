@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMenuCart, prepareAttempt, readAttempt, forgetAttempt } from "@/stores/menuCart";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { submitCoffeeSessionCart } from "@/lib/coffee-submit-cart-client";
@@ -13,7 +14,7 @@ import { useDraggableBottomSheet } from "@/components/ui/useDraggableBottomSheet
 import {
   buildSubmitCartPayload,
   selectCartTotalCount,
-  useCoffeeCartStore,
+
   type LocalCartLine,
 } from "@/stores/useCoffeeCartStore";
 import type { FnbCategory, MenuItem } from "@/types";
@@ -21,6 +22,7 @@ import type { FnbCategory, MenuItem } from "@/types";
 interface MenuCartBarProps {
   items: MenuItem[];
   tableCode: string;
+  boardScope?: string;
   insetBottomNav?: boolean;
   freeDrinkQuota?: number;
 }
@@ -272,15 +274,17 @@ function CartLineRow({
 export function MenuCartBar({
   items,
   tableCode,
+  boardScope,
   insetBottomNav = false,
   freeDrinkQuota = 0,
 }: MenuCartBarProps) {
   const router = useRouter();
-  const lines = useCoffeeCartStore((s) => s.lines);
-  const setLineQty = useCoffeeCartStore((s) => s.setLineQty);
-  const removeLine = useCoffeeCartStore((s) => s.removeLine);
-  const clear = useCoffeeCartStore((s) => s.clear);
-  const totalCount = useCoffeeCartStore(selectCartTotalCount);
+
+  const lines = useMenuCart((s) => s.lines);
+  const setLineQty = useMenuCart((s) => s.setLineQty);
+  const removeLine = useMenuCart((s) => s.removeLine);
+  const clear = useMenuCart((s) => s.clear);
+  const totalCount = useMenuCart(selectCartTotalCount);
 
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -361,16 +365,33 @@ export function MenuCartBar({
   const handleSubmit = useCallback(async () => {
     if (totalCount === 0 || submitting) return;
     const validationError = validateCartBeforeSubmit(lines, itemById);
-    if (validationError) {
-      window.alert(validationError);
+    const retry = boardScope && readAttempt(boardScope);
+    const sameAttempt = retry && JSON.stringify(retry.cart) === JSON.stringify(buildSubmitCartPayload(lines));
+    if (validationError && !sameAttempt) {
+      if (boardScope) setFeedback(validationError);
+      else window.alert(validationError);
       return;
     }
     setSubmitting(true);
     setFeedback(null);
     try {
       const cart = buildSubmitCartPayload(lines);
-      if (process.env.NODE_ENV !== "production") {
+      if (!boardScope && process.env.NODE_ENV !== "production") {
         console.log("[submit-cart] payload", { cart });
+      }
+      if (boardScope) {
+        const attempt = prepareAttempt(boardScope, lines);
+        const res = await fetch(`/api/client/board-game/${tableCode}/orders`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(attempt),
+        });
+        if (res.status === 401) { clear(); location.replace("/board-game/"+tableCode); return; }
+        if (!res.ok) { setFeedback(res.status >= 500 ? "Kiểm tra Đơn của bàn trước khi sửa giỏ. Nếu chưa thấy đơn, gửi lại nguyên giỏ." : "Chưa gửi được đơn. Kiểm tra món và thử lại."); return; }
+        if (readAttempt(boardScope)?.requestId !== attempt.requestId) return;
+        forgetAttempt(boardScope, attempt.requestId);
+        clear();
+        location.replace("/board-game/"+tableCode+"?tab=orders");
+        return;
       }
       const { ok, status, data } = await submitCoffeeSessionCart(cart);
       const payload = data as {
@@ -401,7 +422,7 @@ export function MenuCartBar({
         "Đặt hàng thất bại, vui lòng thử lại.";
       setFeedback(msg);
     } catch {
-      setFeedback("Lỗi mạng, vui lòng thử lại.");
+      setFeedback(boardScope ? "Lỗi mạng. Kiểm tra Đơn của bàn trước khi sửa giỏ. Nếu chưa thấy đơn, gửi lại nguyên giỏ." : "Lỗi mạng, vui lòng thử lại.");
     } finally {
       setSubmitting(false);
     }
@@ -413,6 +434,7 @@ export function MenuCartBar({
     clear,
     closeCart,
     router,
+    boardScope,
     tableCode,
   ]);
 
@@ -505,7 +527,7 @@ export function MenuCartBar({
               <div className="flex items-center justify-between px-4 pb-3">
                 <div className="min-w-0">
                   <h2 className="text-lg font-bold">Giỏ hàng</h2>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  {!boardScope && <div className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <p>
                       Đồ uống kèm vé: {freeDrinkLeft}/{freeDrinkQuota} ly
                     </p>
@@ -520,7 +542,7 @@ export function MenuCartBar({
                     >
                       i
                     </button>
-                  </div>
+                  </div>}
                   {showFreeDrinkInfo ? (
                     <p className="mt-1 max-w-68 rounded-md bg-muted/50 px-2 py-1 text-[11px] text-muted-foreground">
                       Số ly đồ uống kèm gói vé theo số khách đã đăng ký. Phần

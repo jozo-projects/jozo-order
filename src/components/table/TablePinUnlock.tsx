@@ -5,15 +5,15 @@ import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const PIN_LEN = 6;
-
 interface TablePinUnlockProps {
   tableCode: string;
+  board?: boolean;
 }
 
-export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
+export function TablePinUnlock({ tableCode, board }: TablePinUnlockProps) {
+  const pinLength = board ? 4 : 6;
   const router = useRouter();
-  const [digits, setDigits] = useState<string[]>(() => Array(PIN_LEN).fill(""));
+  const [digits, setDigits] = useState<string[]>(() => Array(pinLength).fill(""));
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   /** Tăng khi cần gọi lại API (lỗi mạng / PIN sai) mà PIN không đổi */
@@ -22,7 +22,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
   const inputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   const pin = digits.join("");
-  const valid = pin.length === PIN_LEN && /^\d{6}$/.test(pin);
+  const valid = pin.length === pinLength && /^\d+$/.test(pin);
 
   const focusAt = useCallback((i: number) => {
     const el = inputsRef.current[i];
@@ -43,7 +43,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
       next[index] = d;
       return next;
     });
-    if (d && index < PIN_LEN - 1) {
+    if (d && index < pinLength - 1) {
       requestAnimationFrame(() => focusAt(index + 1));
     }
   };
@@ -51,14 +51,14 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
   function handleChange(index: number, e: React.ChangeEvent<HTMLInputElement>) {
     const v = e.target.value;
     if (v.length > 1) {
-      const pasted = v.replace(/\D/g, "").slice(0, PIN_LEN);
+      const pasted = v.replace(/\D/g, "").slice(0, pinLength);
       if (pasted.length > 0) {
         setDigits(() => {
-          const next = Array(PIN_LEN).fill("");
+          const next = Array(pinLength).fill("");
           for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
           return next;
         });
-        const nextFocus = Math.min(pasted.length, PIN_LEN - 1);
+        const nextFocus = Math.min(pasted.length, pinLength - 1);
         requestAnimationFrame(() => focusAt(nextFocus));
       }
       return;
@@ -92,7 +92,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
       focusAt(index - 1);
       e.preventDefault();
     }
-    if (e.key === "ArrowRight" && index < PIN_LEN - 1) {
+    if (e.key === "ArrowRight" && index < pinLength - 1) {
       focusAt(index + 1);
       e.preventDefault();
     }
@@ -101,7 +101,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
   function handlePaste(startIndex: number, e: React.ClipboardEvent) {
     e.preventDefault();
     const raw = e.clipboardData.getData("text").replace(/\D/g, "");
-    const room = PIN_LEN - startIndex;
+    const room = pinLength - startIndex;
     const text = raw.slice(0, room);
     if (!text) return;
     setDigits((prev) => {
@@ -109,7 +109,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
       for (let i = 0; i < text.length; i++) next[startIndex + i] = text[i];
       return next;
     });
-    const nextFocus = Math.min(startIndex + text.length, PIN_LEN - 1);
+    const nextFocus = Math.min(startIndex + text.length, pinLength - 1);
     requestAnimationFrame(() => focusAt(nextFocus));
   }
 
@@ -123,7 +123,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
     (async () => {
       try {
         /* Cùng origin (Next :3003): Route Handler proxy sang SERVER_API_URL + set cookie httpOnly */
-        const res = await fetch("/api/client/coffee-sessions", {
+        const res = await fetch(board ? `/api/client/board-game/${tableCode}/unlock` : "/api/client/coffee-sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ tableCode, pin }),
@@ -159,12 +159,12 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
       cancelled = true;
       setLoading(false);
     };
-  }, [valid, pin, tableCode, router, retryKey]);
+  }, [board, valid, pin, tableCode, router, retryKey]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!valid) {
-      setError("Nhập đủ 6 chữ số");
+      setError(`Nhập đủ ${pinLength} chữ số`);
       return;
     }
     if (loading) return;
@@ -176,16 +176,16 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
       <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 shadow-[0_18px_36px_rgba(195,10,10,0.14)]">
         <div className="text-center">
           <h2 className="mt-3 text-lg font-semibold text-primary">
-            Nhập mã PIN bàn
+            {board ? "Nhập PIN khu Board Game" : "Nhập mã PIN bàn"}
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Mã 6 chữ số trên bàn để đặt món
+            {board ? "Nhập 4 chữ số do nhân viên cung cấp" : "Mã 6 chữ số trên bàn để đặt món"}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <fieldset>
-            <legend className="sr-only">Mã PIN 6 chữ số</legend>
+            <legend className="sr-only">Mã PIN {pinLength} chữ số</legend>
             <div className="flex justify-center gap-2 sm:gap-2.5">
               {digits.map((digit, index) => (
                 <input
@@ -198,7 +198,7 @@ export function TablePinUnlock({ tableCode }: TablePinUnlockProps) {
                   autoComplete={index === 0 ? "one-time-code" : "off"}
                   id={`pin-${index}`}
                   aria-label={`Chữ số thứ ${index + 1}`}
-                  maxLength={PIN_LEN}
+                  maxLength={pinLength}
                   value={digit}
                   onChange={(e) => handleChange(index, e)}
                   onKeyDown={(e) => handleKeyDown(index, e)}

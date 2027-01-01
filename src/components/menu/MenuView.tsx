@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import type { Category, MenuItem } from "@/types";
-import { useCoffeeCartStore } from "@/stores/useCoffeeCartStore";
+import { useMenuCart } from "@/stores/menuCart";
 import { MenuCartBar } from "./MenuCartBar";
 import { MenuCategoryTabs } from "./MenuCategoryTabs";
 import { MenuItemCard } from "./MenuItemCard";
@@ -13,6 +13,7 @@ interface MenuViewProps {
   categories: Category[];
   items: MenuItem[];
   tableCode: string;
+  boardScope?: string;
   insetBottomNav?: boolean;
   peopleCount?: number;
   freeDrinkQuota?: number;
@@ -45,6 +46,7 @@ export function MenuView({
   categories,
   items,
   tableCode,
+  boardScope,
   insetBottomNav = false,
   peopleCount = 0,
   freeDrinkQuota = 0,
@@ -53,12 +55,17 @@ export function MenuView({
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
   const [showDrinkInfo, setShowDrinkInfo] = useState(false);
-  const addFromMenu = useCoffeeCartStore((s) => s.addFromMenu);
-  const lines = useCoffeeCartStore((s) => s.lines);
+  const addFromMenu = useMenuCart((s) => s.addFromMenu);
+  const lines = useMenuCart((s) => s.lines);
 
+  // Keep the full catalog for restored cart lines and exact retries.
+  const visibleItems = useMemo(
+    () => boardScope ? items.filter((item) => item.isAvailable) : items,
+    [items, boardScope],
+  );
   const filteredItems = useMemo(
-    () => filterMenuItems(items, activeCategoryId, searchQuery),
-    [items, activeCategoryId, searchQuery],
+    () => filterMenuItems(visibleItems, activeCategoryId, searchQuery),
+    [visibleItems, activeCategoryId, searchQuery],
   );
   const drinkQtyInCart = useMemo(
     () =>
@@ -91,7 +98,7 @@ export function MenuView({
     setSearchQuery("");
   }, []);
 
-  if (items.length === 0) {
+  if (visibleItems.length === 0) {
     return (
       <>
         <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
@@ -103,7 +110,7 @@ export function MenuView({
             Vui lòng thử lại sau hoặc hỏi nhân viên.
           </p>
         </div>
-        <MenuCartBar
+        <MenuCartBar boardScope={boardScope}
           items={items}
           tableCode={tableCode}
           insetBottomNav={insetBottomNav}
@@ -115,7 +122,7 @@ export function MenuView({
 
   return (
     <>
-      <div className="px-4 pt-2">
+      {!boardScope && <div className="px-4 pt-2">
         <div className="flex items-center justify-between rounded-lg border border-border bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
           <p>
             Nước đã gọi: {totalDrinkQty}/{peopleCount} ly
@@ -129,7 +136,7 @@ export function MenuView({
             i
           </button>
         </div>
-      </div>
+      </div>}
       {showDrinkInfo ? (
         <div className="fixed inset-0 z-110 flex items-center justify-center p-4">
           <button
@@ -214,7 +221,7 @@ export function MenuView({
         onAdd={handleAddFromDetail}
       />
 
-      <MenuCartBar
+      <MenuCartBar boardScope={boardScope}
         items={items}
         tableCode={tableCode}
         insetBottomNav={insetBottomNav}
